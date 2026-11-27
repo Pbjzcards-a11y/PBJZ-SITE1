@@ -161,6 +161,7 @@ tr.off td{opacity:.3}
 .mb:hover{border-color:var(--ok);color:var(--ok)}
 .mb.del:hover{border-color:var(--red);color:var(--red)}
 .mb.hit:hover{border-color:var(--warn);color:var(--warn)}
+.mb.tag:hover{border-color:var(--blue);color:var(--blue)}
 .cardlabel .hitbar{background:#000;color:#fff;font-family:var(--mono);font-size:5.8pt;font-weight:700;
   letter-spacing:.1em;padding:.018in .05in;margin-top:.03in;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;text-align:center}
@@ -339,7 +340,7 @@ tr.off td{opacity:.3}
         <table>
           <thead><tr>
             <th style="width:112px">Print as</th><th>Team</th><th>Whatnot</th><th>Your list</th>
-            <th style="width:104px">Status</th><th style="width:88px">Print</th>
+            <th style="width:100px">Status</th><th style="width:116px">Print</th>
           </tr></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -415,10 +416,15 @@ tr.off td{opacity:.3}
         <datalist id="buyerList"></datalist>
       </div>
       <div style="margin-top:13px">
-        <label class="f" for="cardDesc">Card</label>
+        <label class="f" for="cardTag">Tag <span class="dim" style="text-transform:none;letter-spacing:0">&mdash; optional, prints in the black bar</span></label>
+        <div class="opts" id="cardChips"></div>
+        <input type="text" id="cardTag" placeholder="BIG HIT, AUTO, RELIC, GIVEAWAY, PSA SUB…" maxlength="26">
+      </div>
+      <div style="margin-top:13px">
+        <label class="f" for="cardDesc">Card or note</label>
         <input type="text" id="cardDesc" placeholder="2026 Topps Finest Ohtani Gold Refractor /50 Auto">
       </div>
-      <div class="mini" id="cardHint">Break number and date follow whatever you loaded on the team side. Leave the buyer and card empty to print a blank you can write on.</div>
+      <div class="mini" id="cardHint">Break number and date follow whatever you loaded on the team side. Any buyer works here, not just one from the break — leave the buyer and card empty to print a blank you can write on.</div>
     </div>
     <div class="toolbar">
       <span class="lbl">Copies</span><input type="number" id="cardCopies" value="1" min="1" max="20">
@@ -429,6 +435,32 @@ tr.off td{opacity:.3}
     <div class="sheet" id="cardSheet" style="border-top:1px solid var(--line)"></div>
   </div>
 </div>
+</div>
+
+<div class="scrim noprint" id="tagScrim">
+  <div class="modal" style="max-width:470px">
+    <div class="mh"><span class="n" style="background:var(--warn);color:#08080A">&#9733;</span>
+      <h3>Custom label</h3></div>
+    <div class="mb2">
+      <div class="factbox" id="tagFacts"></div>
+      <label class="f">Tag <span class="dim" style="text-transform:none;letter-spacing:0">&mdash; prints in the black bar</span></label>
+      <div class="opts" id="tagChips"></div>
+      <input type="text" id="tagCustom" placeholder="or type your own — AUTO 1/1, REDEMPTION, PSA SUB…" maxlength="26">
+      <div style="margin-top:13px">
+        <label class="f" for="tagDesc">Card or note <span class="dim" style="text-transform:none;letter-spacing:0">&mdash; leave empty for write-on lines</span></label>
+        <input type="text" id="tagDesc" placeholder="2026 Topps Finest Ohtani Gold Refractor /50">
+      </div>
+      <div style="margin-top:13px;max-width:110px">
+        <label class="f" for="tagCopies">Copies</label>
+        <input type="number" id="tagCopies" value="1" min="1" max="10">
+      </div>
+      <div class="errline" id="tagErr"></div>
+    </div>
+    <div class="mf">
+      <button class="ghost" id="tagCancel">Cancel</button>
+      <button class="primary" id="tagPrint">Print label</button>
+    </div>
+  </div>
 </div>
 
 <div id="printRoot"></div>
@@ -923,7 +955,11 @@ $("ovrReason").addEventListener("change",()=>{
 function closeOverride(){ $("ovrScrim").classList.remove("on"); ovrRow=null; }
 $("ovrCancel").addEventListener("click",closeOverride);
 $("ovrScrim").addEventListener("click",e=>{ if(e.target===$("ovrScrim")) closeOverride(); });
-document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("ovrScrim").classList.contains("on")) closeOverride(); });
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape") return;
+  if($("ovrScrim").classList.contains("on")) closeOverride();
+  else if($("tagScrim").classList.contains("on")) closeTag();
+});
 
 $("ovrSave").addEventListener("click",()=>{
   if(!ovrRow) return;
@@ -1144,6 +1180,12 @@ function render(){
     hb.title=`Big hit label for ${chosen(r)||r.team} — card line left blank to write on`;
     hb.onclick=()=>{ printHit(r); };
     tr.children[5].appendChild(hb);
+
+    const tgb=document.createElement("button");
+    tgb.className="mb tag"; tgb.textContent="★";
+    tgb.title=`Custom label for ${chosen(r)||r.team} — your own tag and note`;
+    tgb.onclick=()=>{ openTag(r); };
+    tr.children[5].appendChild(tgb);
     tb.appendChild(tr);
   });
 
@@ -1268,13 +1310,13 @@ function makeCardLabel(o){
   el.className="cardlabel";
   el.innerHTML=`
     <div class="lt"><span>${bn?"BREAK "+esc(bn):"BREAK"}</span><span>${esc(date)}</span></div>
-    ${o.hit?`<div class="hitbar">BIG HIT${o.team?" &middot; "+esc(String(o.team).toUpperCase()):""}</div>`:""}
+    ${o.tag?`<div class="hitbar">${esc(String(o.tag).toUpperCase())}${o.team?" &middot; "+esc(String(o.team).toUpperCase()):""}</div>`:""}
     <div class="cb"><span class="ck">BUYER</span>${
       buyer?`<span class="cv">${esc(buyer)}</span>`:`<span class="rule"></span>`}</div>
     ${desc
       ? `<div class="cd"><span>${esc(desc)}</span></div>`
       : `<div class="cd" style="flex-direction:column;justify-content:flex-start">
-           ${`<div class="rule2" style="width:100%"></div>`.repeat(o.hit?2:3)}
+           ${`<div class="rule2" style="width:100%"></div>`.repeat(o.tag?2:3)}
          </div>`}`;
   return el;
 }
@@ -1283,13 +1325,35 @@ function cardPrettyDate(){
   const [y,m,d]=v.split("-");
   return `${+m}/${+d}/${y.slice(2)}`;
 }
+/* tags people reach for most — chips are a shortcut, never a limit */
+const TAGS=["BIG HIT","AUTO","RELIC","NUMBERED","ROOKIE","REDEMPTION","GIVEAWAY","PSA SUB","OVERSIZED"];
+function buildChips(host,input,after){
+  $(host).innerHTML="";
+  TAGS.forEach(t=>{
+    const b=document.createElement("button");
+    b.type="button"; b.textContent=t;
+    b.onclick=()=>{
+      $(input).value = ($(input).value.trim().toUpperCase()===t) ? "" : t;  // tap again to clear
+      paintChips(host,input); if(after) after();
+    };
+    $(host).appendChild(b);
+  });
+  paintChips(host,input);
+}
+function paintChips(host,input){
+  const v=($(input).value||"").trim().toUpperCase();
+  [...$(host).children].forEach(b=>b.classList.toggle("on",b.textContent===v));
+}
+
 function previewCard(){
   const sheet=$("cardSheet"); sheet.innerHTML="";
-  const el=makeCardLabel({buyer:$("cardBuyer").value,desc:$("cardDesc").value});
+  const el=makeCardLabel({buyer:$("cardBuyer").value,desc:$("cardDesc").value,tag:$("cardTag").value});
   sheet.appendChild(el);
   requestAnimationFrame(()=>fitLabel(el));
 }
-["cardBreak","cardDate","cardBuyer","cardDesc"].forEach(id=>$(id).addEventListener("input",previewCard));
+["cardBreak","cardDate","cardBuyer","cardDesc","cardTag"].forEach(id=>$(id).addEventListener("input",previewCard));
+$("cardTag").addEventListener("input",()=>paintChips("cardChips","cardTag"));
+buildChips("cardChips","cardTag",previewCard);
 
 /* build off-screen, measure, then hand to the printer */
 function stageAndPrint(makers,msg){
@@ -1308,7 +1372,7 @@ function printCards(blank){
   if(!blank && !$("cardBuyer").value.trim() && !$("cardDesc").value.trim()){
     toast("Fill in a buyer or card first, or hit Print blank"); return;
   }
-  const o=blank?{}:{buyer:$("cardBuyer").value,desc:$("cardDesc").value};
+  const o=blank?{}:{buyer:$("cardBuyer").value,desc:$("cardDesc").value,tag:$("cardTag").value};
   stageAndPrint(Array.from({length:n},()=>()=>makeCardLabel(o)),
     blank?`${n} blank${n===1?"":"s"}`:null);
   if(!blank){ $("cardBuyer").value="";$("cardDesc").value="";previewCard();toast("Printed — ready for the next card"); }
@@ -1316,14 +1380,49 @@ function printCards(blank){
 $("btnCardPrint").addEventListener("click",()=>printCards(false));
 $("btnCardBlank").addEventListener("click",()=>printCards(true));
 
+function syncCardBreak(){
+  if(!$("cardBreak").value) $("cardBreak").value=$("breakNo").value;
+  if(!$("cardDate").value)  $("cardDate").value =$("breakDate").value;
+}
+
 /* one-click big hit label straight off a team row */
 function printHit(r){
   const buyer=chosen(r);
   if(!buyer){toast("No buyer on that row");return;}
-  if(!$("cardBreak").value) $("cardBreak").value=$("breakNo").value;
-  if(!$("cardDate").value)  $("cardDate").value =$("breakDate").value;
-  stageAndPrint([()=>makeCardLabel({buyer,team:r.team,hit:true})],`Big hit label — ${buyer}`);
+  syncCardBreak();
+  stageAndPrint([()=>makeCardLabel({buyer,team:r.team,tag:"BIG HIT"})],`Big hit label — ${buyer}`);
 }
+
+/* custom label for a team row — any tag, any note */
+let tagRow=null;
+function openTag(r){
+  tagRow=r; syncCardBreak();
+  const buyer=chosen(r);
+  $("tagFacts").innerHTML=
+    `<div><span class="lbl2">Buyer</span><b>${esc(buyer||"—")}</b></div>
+     <div><span class="lbl2">Team</span>${esc(r.team)}</div>
+     <div><span class="lbl2">Break</span>${esc($("cardBreak").value||"—")} &middot; ${esc(cardPrettyDate()||"no date")}</div>`;
+  $("tagCustom").value=""; $("tagDesc").value=""; $("tagCopies").value=1; $("tagErr").textContent="";
+  buildChips("tagChips","tagCustom");
+  $("tagScrim").classList.add("on");
+  setTimeout(()=>$("tagCustom").focus(),40);
+}
+$("tagCustom").addEventListener("input",()=>paintChips("tagChips","tagCustom"));
+function closeTag(){ $("tagScrim").classList.remove("on"); tagRow=null; }
+$("tagCancel").addEventListener("click",closeTag);
+$("tagScrim").addEventListener("click",e=>{ if(e.target===$("tagScrim")) closeTag(); });
+$("tagPrint").addEventListener("click",()=>{
+  if(!tagRow) return;
+  const buyer=chosen(tagRow);
+  if(!buyer){ $("tagErr").textContent="No buyer on that row."; return; }
+  const tag=$("tagCustom").value.trim(), desc=$("tagDesc").value.trim();
+  if(!tag && !desc){ $("tagErr").textContent="Pick a tag or write a note — otherwise this is just a blank."; return; }
+  const n=Math.max(1,Math.min(10,parseInt($("tagCopies").value)||1));
+  const r=tagRow;
+  stageAndPrint(Array.from({length:n},()=>()=>makeCardLabel({buyer,team:r.team,tag,desc})),
+    `${n} label${n===1?"":"s"} — ${buyer}`);
+  closeTag();
+});
 
 /* break # and date stay in step across both modes */
 function sync(a,b){
